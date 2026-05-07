@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Engine Receiver</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    body {
+      font-family: Arial;
+      background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+      color: white;
+      padding: 20px;
+      max-width: 500px;
+      margin: auto;
+    }
+
+    h2 { text-align: center; letter-spacing: 1px; }
+
+    input, textarea {
+      width: 100%;
+      padding: 10px;
+      margin: 5px 0 15px;
+      border: none;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.1);
+      color: white;
+    }
+
+    input::placeholder, textarea::placeholder { color: #ccc; }
+
+    button {
+      width: 100%;
+      padding: 10px;
+      margin: 5px 0;
+      border: none;
+      border-radius: 8px;
+      background: #00c6ff;
+      color: black;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    button:hover { background: #00e6ff; transform: scale(1.03); }
+
+    #engineCheckboxList {
+      max-height: 200px;
+      overflow: auto;
+      border-radius: 10px;
+      padding: 10px;
+      background: rgba(255,255,255,0.05);
+    }
+
+    label { display: block; margin-top: 10px; font-size: 14px; color: #ddd; }
+
+    .row { display: flex; gap: 10px; }
+    .row button { flex: 1; }
+
+    #message { white-space: pre-line; margin-top: 10px; }
+  </style>
+</head>
+
+<body>
+
+<div id="loginPage">
+  <h2>🔐 Login</h2>
+  <input id="username" placeholder="Username">
+  <input id="password" type="password" placeholder="Password">
+  <button onclick="login()">Login</button>
+  <p><a href="#" onclick="showForgot()" style="color:#00e6ff;">Forgot Password?</a></p>
+</div>
+
+<div id="forgotPage" style="display:none;">
+  <h2>🔑 Change Password</h2>
+  <input id="fp_username" placeholder="Username">
+  <input id="oldPass" type="password" placeholder="Recent Password">
+  <input id="newPass" type="password" placeholder="New Password">
+  <input id="repeatPass" type="password" placeholder="Repeat Password">
+  <button onclick="changePassword()">Change Password</button>
+</div>
+
+<div id="mainApp" style="display:none;">
+  <h2>🚀 Engine Entry</h2>
+
+  <button onclick="logout()">🚪 Logout</button>
+
+  <label>Search Engine:</label>
+  <input id="searchBox" placeholder="Type to search..." onkeyup="filterEngines()">
+
+  <label>Select Engines:</label>
+
+  <div class="row">
+    <button onclick="selectAll()">Select All</button>
+    <button onclick="clearAll()">Clear All</button>
+  </div>
+
+  <div id="engineCheckboxList"></div>
+
+  <label>Selected Engines:</label>
+  <textarea id="engineNumber"></textarea>
+
+  <label>Received By:</label>
+  <input id="receivedBy">
+
+  <button onclick="submitForm()">Submit</button>
+
+  <!-- ✅ NEW BUTTON -->
+  <button onclick="downloadExcel()">📥 Download My Data (Excel)</button>
+
+  <div id="message"></div>
+</div>
+
+<script>
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwzhSuMQKGQUEmB0ScnYJG0_RCoBD-u7sUvRYYWAwYfVYJx5Zhhih314LqZVAZt7h-ANg/exec";
+
+let allEngines = [];
+let selectedEngines = new Set();
+
+window.onload = () => {
+  loginPage.style.display = "block";
+  mainApp.style.display = "none";
+
+  const forwarder = localStorage.getItem("forwarder");
+
+  if (forwarder) {
+    loginPage.style.display = "none";
+    mainApp.style.display = "block";
+    setTimeout(() => loadEngines(forwarder), 100);
+  }
+};
+
+function login() {
+  fetch(WEB_APP_URL, {
+    method: "POST",
+    body: new URLSearchParams({
+      action: "login",
+      username: username.value,
+      password: password.value
+    })
+  })
+  .then(r => r.text())
+  .then(t => JSON.parse(t))
+  .then(d => {
+    if (!d.success) return alert("Invalid login");
+
+    localStorage.setItem("forwarder", d.forwarder);
+    loginPage.style.display = "none";
+    mainApp.style.display = "block";
+
+    return loadEngines(d.forwarder);
+  });
+}
+
+function logout() {
+  localStorage.clear();
+  location.reload();
+}
+
+function loadEngines(forwarder) {
+  return fetch(WEB_APP_URL, {
+    method: "POST",
+    body: new URLSearchParams({
+      action: "getEngines",
+      forwarder: forwarder
+    })
+  })
+  .then(r => r.text())
+  .then(t => JSON.parse(t))
+  .then(d => {
+    allEngines = d.engines;
+    renderEngines(allEngines);
+  });
+}
+
+function renderEngines(list) {
+  const container = document.getElementById("engineCheckboxList");
+  container.innerHTML = "";
+
+  list.forEach(engine => {
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+
+    checkbox.type = "checkbox";
+    checkbox.value = engine;
+    checkbox.checked = selectedEngines.has(engine);
+
+    checkbox.addEventListener("change", () => {
+      checkbox.checked ? selectedEngines.add(engine) : selectedEngines.delete(engine);
+      updateTextarea();
+    });
+
+    label.appendChild(checkbox);
+    label.appendChild(document.createTextNode(" " + engine));
+    container.appendChild(label);
+  });
+}
+
+function filterEngines() {
+  const keyword = document.getElementById("searchBox").value.toLowerCase();
+
+  renderEngines(
+    allEngines.filter(e => e.toLowerCase().includes(keyword))
+  );
+}
+function updateTextarea() {
+  engineNumber.value = [...selectedEngines].join("\n");
+}
+
+function selectAll() {
+  document.querySelectorAll("#engineCheckboxList input").forEach(cb => {
+    cb.checked = true;
+    selectedEngines.add(cb.value);
+  });
+  updateTextarea();
+}
+
+function clearAll() {
+  document.querySelectorAll("#engineCheckboxList input").forEach(cb => {
+    cb.checked = false;
+    selectedEngines.delete(cb.value);
+  });
+  updateTextarea();
+}
+
+function submitForm() {
+  fetch(WEB_APP_URL, {
+    method: "POST",
+    body: new URLSearchParams({
+      action: "submitEngines",
+      engineNumber: engineNumber.value,
+      receivedBy: receivedBy.value
+    })
+  })
+  .then(r => r.text())
+  .then(t => JSON.parse(t))
+  .then(d => {
+    message.innerText =
+      "✅ Found: " + d.found.join(", ") + "\n" +
+      "❌ Not Found: " + d.notFound.join(", ") + "\n" +
+      "⚠️ Already Scanned: " + d.alreadyScanned.join(", ");
+  });
+}
+
+function showForgot() {
+  loginPage.style.display = "none";
+  forgotPage.style.display = "block";
+}
+
+function changePassword() {
+  if (newPass.value !== repeatPass.value) return alert("Error on Repeating Password");
+
+  fetch(WEB_APP_URL, {
+    method: "POST",
+    body: new URLSearchParams({
+      action: "changePassword",
+      username: fp_username.value,
+      oldPassword: oldPass.value,
+      newPassword: newPass.value
+    })
+  })
+  .then(r => r.text())
+  .then(t => JSON.parse(t))
+  .then(d => {
+    if (!d.success) return alert(d.message);
+    alert("Password changed");
+    location.reload();
+  });
+}
+
+function downloadExcel() {
+  fetch(WEB_APP_URL, {
+    method: "POST",
+    body: new URLSearchParams({
+      action: "downloadExcel"
+    })
+  })
+  .then(res => {
+    if (!res.ok) throw new Error("Server error");
+    return res.blob();
+  })
+  .then(blob => {
+    const url = window.URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Engine_Report.csv";
+
+    document.body.appendChild(a);
+    a.click();
+
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  })
+  .catch(err => {
+    alert("Download failed");
+    console.error(err);
+  });
+}
+</script>
+
+</body>
+</html>
